@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Remote Robot</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --surface2: #242424;
+      --border: #333;
+      --accent: #4f9eff;
+      --accent-hover: #3a8aef;
+      --danger: #ff4f4f;
+      --success: #4fbb6e;
+      --text: #e8e8e8;
+      --text-muted: #888;
+      --radius: 10px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 14px;
+      overscroll-behavior: none;
+    }
+
+    /* ── 顶栏 ── */
+    #topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    #topbar h1 { font-size: 15px; font-weight: 600; letter-spacing: .5px; }
+    #ws-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    #ws-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      transition: background .3s;
+    }
+    #ws-dot.connected { background: var(--success); }
+    #btn-settings {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    #btn-settings:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── 主体布局 ── */
+    #main {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px;
+      height: calc(100dvh - 49px);
+      overflow-y: auto;
+    }
+    @media (min-width: 700px) {
+      #main {
+        flex-direction: row;
+        align-items: flex-start;
+        overflow: hidden;
+      }
+      #video-section { flex: 1; min-width: 0; }
+      #control-section { width: 240px; flex-shrink: 0; }
+    }
+
+    /* ── 卡片 ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      margin-bottom: 10px;
+    }
+
+    /* ── 视频模块 ── */
+    #video-section { display: flex; flex-direction: column; gap: 10px; }
+
+    #screen-wrap {
+      width: 100%;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+      min-height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #screen-img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    #screen-placeholder {
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 32px 12px;
+    }
+
+    .video-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .video-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+
+    /* ── 按钮 ── */
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: opacity .15s, transform .1s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:active { transform: scale(.95); }
+    .btn-primary   { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-danger    { background: var(--danger); color: #fff; }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-icon { padding: 8px 10px; font-size: 16px; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ── 操控模块 ── */
+    #control-section {}
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 6px;
+      width: 100%;
+      max-width: 200px;
+      margin: 0 auto 12px;
+      aspect-ratio: 1;
+    }
+    .dpad-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background .1s, transform .1s;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    .dpad-btn:active { background: var(--accent); border-color: var(--accent); transform: scale(.92); }
+    .dpad-center { grid-column: 2; grid-row: 2; background: var(--surface2); }
+
+    .click-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    #action-log {
+      font-size: 11px;
+      color: var(--text-muted);
+      min-height: 20px;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ── 弹窗 ── */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.65);
+      backdrop-filter: blur(3px);
+      z-index: 100;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    @media (min-width: 500px) {
+      .modal-backdrop { align-items: center; }
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      padding: 20px 18px 32px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 90dvh;
+      overflow-y: auto;
+    }
+    @media (min-width: 500px) {
+      .modal { border-radius: 16px; padding: 24px; }
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .modal-header h2 { font-size: 16px; }
+    .modal-close {
+      background: none; border: none;
+      color: var(--text-muted);
+      font-size: 20px; cursor: pointer;
+      line-height: 1;
+    }
+
+    .form-group { margin-bottom: 14px; }
+    .form-label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-weight: 500;
+    }
+    .form-input, .form-select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 14px;
+      outline: none;
+    }
+    .form-input:focus, .form-select:focus { border-color: var(--accent); }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .form-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .section-divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 16px 0;
+    }
+    .section-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .toggle-label { font-size: 13px; }
+  </style>
+</head>
+<body>
+
+<!-- ── 顶栏 ── -->
+<header id="topbar">
+  <h1>🤖 Remote Robot</h1>
+  <div id="ws-status">
+    <span id="ws-dot"></span>
+    <span id="ws-label">未连接</span>
+  </div>
+  <button id="btn-settings" onclick="openSettings()">⚙ 设置</button>
+</header>
+
+<!-- ── 主体 ── -->
+<div id="main">
+
+  <!-- 视频模块 -->
+  <section id="video-section">
+    <div class="card-title">屏幕视图</div>
+    <div id="screen-wrap">
+      <div id="screen-placeholder">点击「刷新」或开启「视频模式」以查看屏幕</div>
+      <canvas id="screen-canvas" style="display:none;width:100%;height:auto;display:block"></canvas>
+    </div>
+    <div class="video-toolbar">
+      <button class="btn btn-primary"   id="btn-video-toggle" onclick="toggleVideo()">▶ 开始视频</button>
+      <button class="btn btn-secondary btn-icon" id="btn-refresh" onclick="manualRefresh()" title="手动刷新">⟳</button>
+      <span class="video-time" id="video-time">—</span>
+    </div>
+  </section>
+
+  <!-- 操控模块 -->
+  <section id="control-section">
+    <div class="card">
+      <div class="card-title">方向控制</div>
+
+      <!-- 方向键 -->
+      <div class="dpad">
+        <div></div>
+        <button class="dpad-btn" ontouchstart="dpadPress('up')"   onclick="dpadPress('up')">▲</button>
+        <div></div>
+        <button class="dpad-btn" ontouchstart="dpadPress('left')" onclick="dpadPress('left')">◀</button>
+        <button class="dpad-btn dpad-center" ontouchstart="dpadPress('click')" onclick="dpadPress('click')" title="点击">●</button>
+        <button class="dpad-btn" ontouchstart="dpadPress('right')" onclick="dpadPress('right')">▶</button>
+        <div></div>
+        <button class="dpad-btn" ontouchstart="dpadPress('down')" onclick="dpadPress('down')">▼</button>
+        <div></div>
+      </div>
+
+      <!-- 左右键单独行 -->
+      <div class="click-row">
+        <button class="btn btn-secondary" onclick="sendMouseClick('left')">🖱 左键单击</button>
+        <button class="btn btn-secondary" onclick="sendMouseClick('right')">🖱 右键单击</button>
+      </div>
+      <div class="click-row">
+        <button class="btn btn-secondary" onclick="sendMouseClick('left', true)">⬛ 左键双击</button>
+        <button class="btn btn-secondary" onclick="sendAction({action:'scrollMouse',x:0,y:-3})">↑ 滚上</button>
+      </div>
+      <div class="click-row" style="margin-bottom:0">
+        <button class="btn btn-secondary" onclick="sendAction({action:'getMousePos'})">📍 鼠标坐标</button>
+        <button class="btn btn-secondary" onclick="sendAction({action:'scrollMouse',x:0,y:3})">↓ 滚下</button>
+      </div>
+
+      <div id="action-log" style="margin-top:10px">—</div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ── 设置弹窗 ── -->
+<div class="modal-backdrop hidden" id="settings-modal" onclick="onBackdropClick(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>⚙ 设置</h2>
+      <button class="modal-close" onclick="closeSettings()">✕</button>
+    </div>
+
+    <!-- WS 连接 -->
+    <div class="section-label">WebSocket 连接</div>
+    <div class="form-group">
+      <label class="form-label">服务器地址</label>
+      <input class="form-input" id="cfg-host" type="text" placeholder="ws://192.168.1.x:8080" />
+      <div class="form-hint">示例：ws://192.168.1.100:8080</div>
+    </div>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:4px"
+      onclick="applyConnection()">连接 / 重连</button>
+
+    <hr class="section-divider" />
+
+    <!-- 截图区域 -->
+    <div class="section-label">截图区域</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">X1</label>
+        <input class="form-input" id="cfg-x1" type="number" value="0" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Y1</label>
+        <input class="form-input" id="cfg-y1" type="number" value="0" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">X2</label>
+        <input class="form-input" id="cfg-x2" type="number" value="1920" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Y2</label>
+        <input class="form-input" id="cfg-y2" type="number" value="1080" />
+      </div>
+    </div>
+
+    <hr class="section-divider" />
+
+    <!-- 图片质量 -->
+    <div class="section-label">图片质量</div>
+    <div class="form-group">
+      <label class="form-label">格式</label>
+      <select class="form-select" id="cfg-format">
+        <option value="jpeg">JPEG（体积小，推荐）</option>
+        <option value="png">PNG（无损）</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">JPEG 质量（1-100）</label>
+        <input class="form-input" id="cfg-quality" type="number" min="1" max="100" value="75" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">缩放比例（0.1-1）</label>
+        <input class="form-input" id="cfg-scale" type="number" min="0.1" max="1" step="0.05" value="1" />
+      </div>
+    </div>
+
+    <hr class="section-divider" />
+
+    <!-- 视频模式 -->
+    <div class="section-label">视频模式</div>
+    <div class="form-group">
+      <label class="form-label">目标帧率（FPS）</label>
+      <input class="form-input" id="cfg-fps" type="number" min="0.1" max="30" step="0.5" value="1" />
+      <div class="form-hint">每秒帧数，实际帧率受截图+传输耗时限制</div>
+    </div>
+
+    <hr class="section-divider" />
+
+    <!-- 操控 -->
+    <div class="section-label">操控设置</div>
+    <div class="form-group">
+      <label class="form-label">方向键每次移动距离（px）</label>
+      <input class="form-input" id="cfg-step" type="number" min="1" value="20" />
+    </div>
+
+    <button class="btn btn-primary" style="width:100%;margin-top:6px"
+      onclick="saveSettings()">保存设置</button>
+  </div>
+</div>
+
+<script>
+// ── 配置 ──────────────────────────────────────────────────────────────────
+const CFG_KEY = 'rr_config';
+let cfg = {
+  host:    'ws://localhost:8080',
+  x1: 0, y1: 0, x2: 1920, y2: 1080,
+  format:  'jpeg',
+  quality: 75,
+  scale:   1,
+  fps:     1,
+  step:    20,
+};
+
+function loadConfig() {
+  try {
+    const saved = localStorage.getItem(CFG_KEY);
+    if (saved) Object.assign(cfg, JSON.parse(saved));
+  } catch {}
+  syncCfgToForm();
+}
+
+function syncCfgToForm() {
+  document.getElementById('cfg-host').value    = cfg.host;
+  document.getElementById('cfg-x1').value      = cfg.x1;
+  document.getElementById('cfg-y1').value      = cfg.y1;
+  document.getElementById('cfg-x2').value      = cfg.x2;
+  document.getElementById('cfg-y2').value      = cfg.y2;
+  document.getElementById('cfg-format').value  = cfg.format;
+  document.getElementById('cfg-quality').value = cfg.quality;
+  document.getElementById('cfg-scale').value   = cfg.scale;
+  document.getElementById('cfg-fps').value     = cfg.fps;
+  document.getElementById('cfg-step').value    = cfg.step;
+}
+
+function saveSettings() {
+  cfg.host    = document.getElementById('cfg-host').value.trim();
+  cfg.x1      = Number(document.getElementById('cfg-x1').value);
+  cfg.y1      = Number(document.getElementById('cfg-y1').value);
+  cfg.x2      = Number(document.getElementById('cfg-x2').value);
+  cfg.y2      = Number(document.getElementById('cfg-y2').value);
+  cfg.format  = document.getElementById('cfg-format').value;
+  cfg.quality = Number(document.getElementById('cfg-quality').value);
+  cfg.scale   = Number(document.getElementById('cfg-scale').value);
+  cfg.fps     = Number(document.getElementById('cfg-fps').value);
+  cfg.step    = Number(document.getElementById('cfg-step').value);
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  closeSettings();
+  setLog('⚙ 设置已保存');
+}
+
+// ── 设置弹窗 ──────────────────────────────────────────────────────────────
+function openSettings()  { document.getElementById('settings-modal').classList.remove('hidden'); }
+function closeSettings() { document.getElementById('settings-modal').classList.add('hidden'); }
+function onBackdropClick(e) { if (e.target === e.currentTarget) closeSettings(); }
+function applyConnection() {
+  cfg.host = document.getElementById('cfg-host').value.trim();
+  connectWS();
+}
+
+// ── 运行时状态 ────────────────────────────────────────────────────────────
+let screenSize   = null;   // { width, height }  服务端屏幕真实尺寸（连接时获取）
+let lastMousePos = null;   // { x, y }           最新鼠标坐标
+let lastBitmap   = null;   // ImageBitmap        最新帧，用于重绘光标时清底
+
+// ── WebSocket ─────────────────────────────────────────────────────────────
+let ws = null;
+let wsReady = false;
+let _pendingResolve = null;   // 当前等待响应的 Promise resolve
+
+function send(obj) {
+  if (!wsReady) { setLog('⚠️ 未连接'); return false; }
+  ws.send(JSON.stringify(obj));
+  return true;
+}
+
+/**
+ * 发送请求并等待下一条响应。
+ * 二进制帧（截图）resolve null（帧内容已通过画布副作用处理）。
+ * JSON 帧 resolve 解析后的对象。
+ */
+function sendAndWait(obj) {
+  return new Promise(resolve => {
+    if (!wsReady) { resolve(null); return; }
+    _pendingResolve = resolve;
+    ws.send(JSON.stringify(obj));
+  });
+}
+
+function connectWS() {
+  if (ws) { try { ws.close(); } catch {} }
+  setWsStatus('connecting');
+  try {
+    ws = new WebSocket(cfg.host);
+    ws.binaryType = 'arraybuffer';
+  } catch(e) {
+    setWsStatus('error');
+    return;
+  }
+
+  ws.onopen = async () => {
+    wsReady = true;
+    setWsStatus('connected');
+    setLog('✅ 已连接');
+    // 连接后立即获取屏幕真实尺寸，供光标坐标换算
+    const res = await sendAndWait({ action: 'getScreenSize' });
+    if (res && res.success && res.data) {
+      screenSize = res.data;
+      setLog(`🖥 屏幕 ${screenSize.width}×${screenSize.height}`);
+    }
+  };
+  ws.onclose = () => { wsReady = false; setWsStatus('disconnected'); stopVideo(); setLog('⚠️ 连接断开'); };
+  ws.onerror = () => { wsReady = false; setWsStatus('error'); };
+  ws.onmessage = (e) => {
+    if (e.data instanceof ArrayBuffer) handleBinaryFrame(e.data);
+    else handleJsonFrame(e.data);
+  };
+}
+
+function setWsStatus(state) {
+  const dot   = document.getElementById('ws-dot');
+  const label = document.getElementById('ws-label');
+  dot.className = '';
+  if (state === 'connected')       { dot.classList.add('connected'); label.textContent = '已连接'; }
+  else if (state === 'connecting') { label.textContent = '连接中…'; }
+  else if (state === 'error')      { label.textContent = '连接错误'; }
+  else                             { label.textContent = '未连接'; }
+}
+
+// ── 消息处理 ──────────────────────────────────────────────────────────────
+async function handleBinaryFrame(buf) {
+  const view = new DataView(buf);
+  const headerLen = view.getUint32(0);
+  const headerStr = new TextDecoder().decode(new Uint8Array(buf, 4, headerLen));
+  let header;
+  try { header = JSON.parse(headerStr); } catch { resolveAndUnblock(null); return; }
+
+  if (!header.success) {
+    setLog('截图失败: ' + (header.error || '未知'));
+    resolveAndUnblock(null);
+    return;
+  }
+
+  const imgBytes = new Uint8Array(buf, 4 + headerLen);
+  const blob = new Blob([imgBytes], { type: header.format || 'image/jpeg' });
+
+  try {
+    const bitmap = await createImageBitmap(blob);
+    if (lastBitmap) lastBitmap.close();
+    lastBitmap = bitmap;
+
+    const canvas = document.getElementById('screen-canvas');
+    canvas.width  = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    canvas.style.display = 'block';
+    document.getElementById('screen-placeholder').style.display = 'none';
+  } catch(e) { console.warn('[frame]', e); }
+
+  updateFrameTime();
+  resolveAndUnblock(null);
+}
+
+function handleJsonFrame(raw) {
+  let res;
+  try { res = JSON.parse(raw); } catch { resolveAndUnblock(null); return; }
+
+  // 副作用：更新屏幕尺寸 / 鼠标坐标缓存
+  if (res.action === 'getScreenSize' && res.success && res.data) {
+    screenSize = res.data;
+  }
+  if (res.action === 'getMousePos' && res.success && res.data) {
+    lastMousePos = res.data;
+    setLog(`📍 鼠标: (${res.data.x}, ${res.data.y})`);
+  } else if (!res.success) {
+    setLog('❌ ' + (res.error || res.action));
+  } else {
+    setLog('✅ ' + res.action);
+  }
+
+  resolveAndUnblock(res);
+}
+
+function resolveAndUnblock(val) {
+  if (_pendingResolve) {
+    const r = _pendingResolve;
+    _pendingResolve = null;
+    r(val);
+  }
+}
+
+// ── 光标绘制 ──────────────────────────────────────────────────────────────
+/**
+ * 将鼠标的屏幕坐标换算到 canvas 像素坐标并绘制十字准星。
+ * 换算公式：canvasX = (mouseX - captureLeft) * scale
+ */
+function drawCursorOnCanvas() {
+  if (!lastMousePos || !lastBitmap) return;
+  const canvas = document.getElementById('screen-canvas');
+  if (!canvas.width || !canvas.height) return;
+  const ctx = canvas.getContext('2d');
+
+  const captureLeft = Math.min(cfg.x1, cfg.x2);
+  const captureTop  = Math.min(cfg.y1, cfg.y2);
+  const cx = (lastMousePos.x - captureLeft) * cfg.scale;
+  const cy = (lastMousePos.y - captureTop)  * cfg.scale;
+
+  ctx.save();
+  // 外层黑色描边（保证在任意背景下可见）
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - 15, cy); ctx.lineTo(cx + 15, cy);
+  ctx.moveTo(cx, cy - 15); ctx.lineTo(cx, cy + 15);
+  ctx.stroke();
+  // 内层红色
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = '#ff3300';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - 15, cy); ctx.lineTo(cx + 15, cy);
+  ctx.moveTo(cx, cy - 15); ctx.lineTo(cx, cy + 15);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 用缓存的 lastBitmap 重绘帧，再叠加光标 */
+function redrawCanvas() {
+  if (!lastBitmap) return;
+  const canvas = document.getElementById('screen-canvas');
+  canvas.getContext('2d').drawImage(lastBitmap, 0, 0);
+  drawCursorOnCanvas();
+}
+
+// ── 截图 ─────────────────────────────────────────────────────────────────
+function buildCaptureMsg() {
+  return {
+    action: 'screenCapture',
+    x1: cfg.x1, y1: cfg.y1,
+    x2: cfg.x2, y2: cfg.y2,
+    format:  cfg.format,
+    quality: cfg.quality,
+    scale:   cfg.scale,
+  };
+}
+
+function updateFrameTime() {
+  const now = new Date();
+  const s = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`;
+  document.getElementById('video-time').textContent = '上次更新 ' + s;
+}
+
+/**
+ * 截图 + 获取鼠标坐标，两步串行完成后重绘画布（帧 + 光标）。
+ * getMousePos 属于 QUERY_ACTIONS，不会打断宏执行。
+ */
+async function captureWithCursor() {
+  await sendAndWait(buildCaptureMsg());                         // 1. 获取帧并绘制到 canvas
+  const posRes = await sendAndWait({ action: 'getMousePos' }); // 2. 获取鼠标坐标
+  if (posRes && posRes.success && posRes.data) lastMousePos = posRes.data;
+  redrawCanvas();                                               // 3. 重绘帧 + 叠加光标
+}
+
+function manualRefresh() {
+  if (!wsReady) { setLog('⚠️ 未连接'); return; }
+  captureWithCursor();
+}
+
+// ── 视频模式 ──────────────────────────────────────────────────────────────
+let videoRunning = false;
+
+async function videoLoop() {
+  while (videoRunning && wsReady) {
+    const t = Date.now();
+    await captureWithCursor();
+    const elapsed = Date.now() - t;
+    const targetMs = 1000 / Math.max(0.1, cfg.fps);
+    const wait = Math.max(0, targetMs - elapsed);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  }
+  if (videoRunning) { videoRunning = false; syncVideoBtn(); }
+}
+
+function toggleVideo() {
+  if (videoRunning) { stopVideo(); } else { startVideo(); }
+}
+
+function startVideo() {
+  if (!wsReady) { setLog('⚠️ 请先连接 WebSocket'); return; }
+  videoRunning = true;
+  syncVideoBtn();
+  videoLoop();
+}
+
+function stopVideo() {
+  videoRunning = false;
+  syncVideoBtn();
+}
+
+function syncVideoBtn() {
+  const btn     = document.getElementById('btn-video-toggle');
+  const refresh = document.getElementById('btn-refresh');
+  if (videoRunning) {
+    btn.textContent = '⏹ 停止视频';
+    btn.className = 'btn btn-danger';
+    refresh.disabled = true;
+  } else {
+    btn.textContent = '▶ 开始视频';
+    btn.className = 'btn btn-primary';
+    refresh.disabled = false;
+  }
+}
+
+// ── 操控 ──────────────────────────────────────────────────────────────────
+async function dpadPress(dir) {
+  if (!wsReady) { setLog('⚠️ 未连接'); return; }
+  if (dir === 'click') { sendMouseClick('left'); return; }
+
+  const posRes = await sendAndWait({ action: 'getMousePos' });
+  if (!posRes || !posRes.data) return;
+
+  let { x, y } = posRes.data;
+  const d = cfg.step;
+  if (dir === 'up')    y -= d;
+  if (dir === 'down')  y += d;
+  if (dir === 'left')  x -= d;
+  if (dir === 'right') x += d;
+
+  setLog(`→ mouseMove (${x}, ${y})`);
+  send({ action: 'mouseMove', x, y });
+}
+
+function sendMouseClick(button, dbl = false) {
+  const action = dbl ? 'mouseDoubleClick' : 'mouseClick';
+  setLog(`→ ${action} ${button}`);
+  send({ action, button });
+}
+
+function sendAction(obj) {
+  send(obj);
+}
+
+function setLog(msg) {
+  document.getElementById('action-log').textContent = msg;
+}
+
+// ── 初始化 ────────────────────────────────────────────────────────────────
+loadConfig();
+connectWS();
+</script>
+</body>
+</html>
